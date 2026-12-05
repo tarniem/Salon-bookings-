@@ -66,6 +66,13 @@
   .btn-light { color: var(--accent-dark); background: var(--accent-soft); }
   .btn-light:hover { background: var(--line); }
   [hidden] { display: none !important; }
+  /* My bookings (v4) */
+  .booking-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--bg); border-radius: 14px; padding: 12px 14px; margin-top: 10px; }
+  .booking-item .what { font-weight: 600; }
+  .booking-item .when { color: var(--muted); font-size: 14px; }
+  .btn-cancel { width: auto; margin-top: 0; padding: 8px 14px; font-size: 14px; color: #A04444; background: #F6E9E9; }
+  .empty { color: var(--muted); font-size: 15px; text-align: center; }
+  .ok { color: var(--accent-dark); font-size: 14px; margin-top: 10px; text-align: center; min-height: 20px; }
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -116,7 +123,14 @@
       <svg class="icon" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.7-5A8.5 8.5 0 1 1 21 11.5z"/></svg>
       احجزي عبر واتساب
     </button>
+    <div class="ok" id="saved"></div>
     <p class="note">بيفتح الواتساب برسالة جاهزة، بس تضغطي إرسال.</p>
+  </section>
+
+  <!-- My bookings: list of the signed-in user's bookings -->
+  <section class="card">
+    <h2>حجوزاتي</h2>
+    <div id="myBookings"><p class="empty">جاري التحميل...</p></div>
   </section>
   </div>
 
@@ -203,6 +217,8 @@
     const msg = "السلام عليكم، أريد حجز موعد في " + SETTINGS.salonName + "\n" +
       "الاسم: " + name + "\nالخدمة: " + s.name + " (" + s.price + ")\n" +
       "التاريخ: " + dateInput.value + "\nالوقت: " + timeSel.value;
+    // Save the booking in the database (module script below defines saveBooking)
+    if (window.saveBooking) window.saveBooking({ name: name, service: s.name, price: s.price, date: dateInput.value, time: timeSel.value });
     window.open("https://wa.me/" + SETTINGS.whatsappNumber + "?text=" + encodeURIComponent(msg), "_blank");
   });
 </script>
@@ -212,6 +228,7 @@
   // We use the "Sign in with Google" button (works on iPhone Safari),
   // then give Google's ID token to Firebase.
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, collection, addDoc, query, where, getDocs, deleteDoc, doc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
   import { getAuth, GoogleAuthProvider, signInWithCredential, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
   // Paste your Web client ID here (Firebase console > Authentication > Sign-in method > Google > Web SDK configuration)
@@ -229,6 +246,7 @@
 
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
+  const db = getFirestore(app);
   const loginError = document.getElementById("loginError");
 
   // Called by Google after the user picks an account
@@ -259,6 +277,66 @@
     await signOut(auth);
   });
 
+
+  // ===== Bookings in Firestore (free Spark plan) =====
+  const savedMsg = document.getElementById("saved");
+  const listBox = document.getElementById("myBookings");
+
+  // Save one booking for the signed-in user
+  window.saveBooking = async function (b) {
+    const user = auth.currentUser;
+    if (!user) return;
+    savedMsg.textContent = "";
+    try {
+      await addDoc(collection(db, "bookings"), {
+        uid: user.uid, // ties the booking to this user
+        name: b.name, service: b.service, price: b.price, date: b.date, time: b.time,
+        createdAt: serverTimestamp()
+      });
+      savedMsg.textContent = "تم حفظ حجزك.";
+      loadBookings();
+    } catch (e) {
+      console.error(e);
+      savedMsg.textContent = "ما قدرنا نحفظ الحجز (" + (e.code || "error") + ").";
+    }
+  };
+
+  // Load and show only this user's bookings
+  async function loadBookings() {
+    const user = auth.currentUser;
+    if (!user) return;
+    try {
+      const snap = await getDocs(query(collection(db, "bookings"), where("uid", "==", user.uid)));
+      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      // Newest date first (sorted here, so no extra database index is needed)
+      items.sort((x, y) => (y.date + y.time).localeCompare(x.date + x.time));
+      listBox.innerHTML = "";
+      if (!items.length) { listBox.innerHTML = '<p class="empty">ما عندك حجوزات لسه.</p>'; return; }
+      items.forEach((it) => {
+        const row = document.createElement("div");
+        row.className = "booking-item";
+        const text = document.createElement("div");
+        const what = document.createElement("div");
+        what.className = "what"; what.textContent = it.service + " (" + it.price + ")";
+        const when = document.createElement("div");
+        when.className = "when"; when.textContent = it.date + " - " + it.time;
+        text.append(what, when);
+        const del = document.createElement("button");
+        del.type = "button"; del.className = "btn btn-cancel"; del.textContent = "إلغاء";
+        del.addEventListener("click", async () => {
+          if (!confirm("تأكدي من إلغاء الحجز؟")) return;
+          try { await deleteDoc(doc(db, "bookings", it.id)); } catch (e) { console.error(e); }
+          loadBookings();
+        });
+        row.append(text, del);
+        listBox.appendChild(row);
+      });
+    } catch (e) {
+      console.error(e);
+      listBox.innerHTML = '<p class="empty">ما قدرنا نحمل الحجوزات (' + (e.code || "error") + ').</p>';
+    }
+  }
+
   // Show or hide the page parts depending on login state
   onAuthStateChanged(auth, (user) => {
     window.currentUser = user; // other code can read the signed-in user from here
@@ -269,6 +347,7 @@
       document.getElementById("userName").textContent = "أهلاً " + (user.displayName || user.email);
       const nameInput = document.getElementById("name");
       if (!nameInput.value && user.displayName) nameInput.value = user.displayName; // prefill name
+      loadBookings();
     }
   });
 </script>
