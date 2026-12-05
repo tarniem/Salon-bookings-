@@ -59,6 +59,13 @@
   .info { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 15px; padding: 6px 0; }
   .info .icon { color: var(--accent); }
   footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 28px; }
+  /* Login (v2) */
+  .user-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .user-name { color: var(--muted); font-size: 15px; }
+  .btn-small { width: auto; margin-top: 0; padding: 10px 18px; font-size: 15px; }
+  .btn-light { color: var(--accent-dark); background: var(--accent-soft); }
+  .btn-light:hover { background: var(--line); }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -72,6 +79,24 @@
     <p class="lead">اختاري الخدمة والوقت المناسب، وبنأكد ليك الحجز على الواتساب.</p>
   </header>
 
+  <!-- Login card: shown before sign in -->
+  <section class="card" id="loginCard">
+    <h2>تسجيل الدخول</h2>
+    <p class="lead">سجلي دخولك بحساب جوجل عشان تحجزي موعدك.</p>
+    <button class="btn" id="loginBtn" type="button">الدخول بحساب جوجل</button>
+    <div class="error" id="loginError"></div>
+  </section>
+
+  <!-- User bar: shown after sign in -->
+  <section class="card" id="userCard" hidden>
+    <div class="user-bar">
+      <span class="user-name" id="userName"></span>
+      <button class="btn btn-small btn-light" id="logoutBtn" type="button">خروج</button>
+    </div>
+  </section>
+
+  <!-- Booking area: only visible after sign in -->
+  <div id="bookingArea" hidden>
   <section class="card">
     <h2>اختاري الخدمة</h2>
     <div class="services" id="services"></div>
@@ -92,6 +117,7 @@
     </button>
     <p class="note">بيفتح الواتساب برسالة جاهزة، بس تضغطي إرسال.</p>
   </section>
+  </div>
 
   <section class="card">
     <h2>معلومات الصالون</h2>
@@ -177,6 +203,55 @@
       "الاسم: " + name + "\nالخدمة: " + s.name + " (" + s.price + ")\n" +
       "التاريخ: " + dateInput.value + "\nالوقت: " + timeSel.value;
     window.open("https://wa.me/" + SETTINGS.whatsappNumber + "?text=" + encodeURIComponent(msg), "_blank");
+  });
+</script>
+
+<script type="module">
+  // ===== Login with Google (Firebase, free Spark plan) =====
+  // Load Firebase from Google's CDN (no install needed)
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+  // Firebase keys (public web keys, safe to keep here)
+  const firebaseConfig = {
+    apiKey: "AIzaSyD4C0i2S1L483sbeBS0_2_EC9csgZcAmlw",
+    authDomain: "salon-bookings-98656.firebaseapp.com",
+    projectId: "salon-bookings-98656",
+    storageBucket: "salon-bookings-98656.firebasestorage.app",
+    messagingSenderId: "79367525110",
+    appId: "1:79367525110:web:4ab5efbe07543418d692d7"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const loginError = document.getElementById("loginError");
+
+  // Sign in button
+  document.getElementById("loginBtn").addEventListener("click", async () => {
+    loginError.textContent = "";
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+    } catch (e) {
+      // Show a friendly message, keep the real code in the console for debugging
+      console.error(e);
+      loginError.textContent = "ما قدرنا ندخل. جربي تاني.";
+    }
+  });
+
+  // Sign out button
+  document.getElementById("logoutBtn").addEventListener("click", () => signOut(auth));
+
+  // Show or hide the page parts depending on login state
+  onAuthStateChanged(auth, (user) => {
+    window.currentUser = user; // other code can read the signed-in user from here
+    document.getElementById("loginCard").hidden = !!user;
+    document.getElementById("userCard").hidden = !user;
+    document.getElementById("bookingArea").hidden = !user;
+    if (user) {
+      document.getElementById("userName").textContent = "أهلاً " + (user.displayName || user.email);
+      const nameInput = document.getElementById("name");
+      if (!nameInput.value && user.displayName) nameInput.value = user.displayName; // prefill name
+    }
   });
 </script>
 </body>
