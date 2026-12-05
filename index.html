@@ -1,4 +1,4 @@
-  <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -6,3 +6,272 @@
 <title>صالون لمسة | حجز موعد</title>
 <style>
   /* Design tokens: soft neutral base (Cloud Dancer style) with one calm sage accent */
+  :root {
+    --bg: #F5F4F0;
+    --card: #FFFFFF;
+    --ink: #1F2421;
+    --muted: #6B726D;
+    --line: #E5E3DC;
+    --accent: #5E7B6A;
+    --accent-dark: #4A6355;
+    --accent-soft: #E6EDE8;
+    --radius: 20px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", "Noto Sans Arabic", "Noto Naskh Arabic", Tahoma, Arial, sans-serif;
+    background: var(--bg); color: var(--ink);
+    line-height: 1.7; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 24px 20px 48px; }
+  .icon { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+  /* Header */
+  header { padding: 28px 0 8px; }
+  .badge { display: inline-flex; align-items: center; gap: 8px; background: var(--accent-soft); color: var(--accent-dark); padding: 6px 14px; border-radius: 999px; font-size: 14px; }
+  h1 { font-size: 34px; line-height: 1.3; margin: 18px 0 10px; font-weight: 700; letter-spacing: -0.3px; }
+  .lead { color: var(--muted); font-size: 16px; }
+
+  /* Cards */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; margin-top: 20px; box-shadow: 0 6px 24px rgba(31,36,33,.05); }
+  h2 { font-size: 18px; margin-bottom: 14px; font-weight: 600; }
+
+  /* Services */
+  .services { display: grid; gap: 10px; }
+  .service { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: right; font: inherit; color: inherit; background: var(--bg); border: 1.5px solid transparent; border-radius: 14px; padding: 14px 16px; cursor: pointer; transition: .2s; }
+  .service .name { display: flex; align-items: center; gap: 12px; }
+  .service .price { color: var(--muted); font-size: 14px; white-space: nowrap; }
+  .service.active { background: var(--accent-soft); border-color: var(--accent); }
+  .service.active .price { color: var(--accent-dark); }
+
+  /* Form */
+  label { display: block; font-size: 14px; color: var(--muted); margin: 14px 0 6px; }
+  input, select { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  input:focus, select:focus, .service:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Button */
+  .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-top: 22px; font: inherit; font-size: 17px; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 14px; padding: 15px; cursor: pointer; transition: background .2s; }
+  .btn:hover { background: var(--accent-dark); }
+  .note { text-align: center; color: var(--muted); font-size: 13px; margin-top: 10px; }
+  .error { color: #A04444; font-size: 14px; margin-top: 10px; min-height: 20px; text-align: center; }
+
+  /* Info rows */
+  .info { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 15px; padding: 6px 0; }
+  .info .icon { color: var(--accent); }
+  footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 28px; }
+  /* Login (v2) */
+  .user-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .user-name { color: var(--muted); font-size: 15px; }
+  .btn-small { width: auto; margin-top: 0; padding: 10px 18px; font-size: 15px; }
+  .btn-light { color: var(--accent-dark); background: var(--accent-soft); }
+  .btn-light:hover { background: var(--line); }
+  [hidden] { display: none !important; }
+</style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="badge">
+      <svg class="icon" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+      <span id="tagline"></span>
+    </span>
+    <h1 id="salonName"></h1>
+    <p class="lead">اختاري الخدمة والوقت المناسب، وبنأكد ليك الحجز على الواتساب.</p>
+  </header>
+
+  <!-- Login card: shown before sign in -->
+  <section class="card" id="loginCard">
+    <h2>تسجيل الدخول</h2>
+    <p class="lead">سجلي دخولك بحساب جوجل عشان تحجزي موعدك.</p>
+    <div id="googleBtn" style="display:flex;justify-content:center;margin-top:18px"></div>
+    <div class="error" id="loginError"></div>
+  </section>
+
+  <!-- User bar: shown after sign in -->
+  <section class="card" id="userCard" hidden>
+    <div class="user-bar">
+      <span class="user-name" id="userName"></span>
+      <button class="btn btn-small btn-light" id="logoutBtn" type="button">خروج</button>
+    </div>
+  </section>
+
+  <!-- Booking area: only visible after sign in -->
+  <div id="bookingArea" hidden>
+  <section class="card">
+    <h2>اختاري الخدمة</h2>
+    <div class="services" id="services"></div>
+  </section>
+
+  <section class="card">
+    <h2>تفاصيل الحجز</h2>
+    <label for="name">الاسم</label>
+    <input id="name" type="text" placeholder="اسمك الكريم" autocomplete="name">
+    <label for="date">التاريخ</label>
+    <input id="date" type="date">
+    <label for="time">الوقت</label>
+    <select id="time"></select>
+    <div class="error" id="error"></div>
+    <button class="btn" id="book" type="button">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.7-5A8.5 8.5 0 1 1 21 11.5z"/></svg>
+      احجزي عبر واتساب
+    </button>
+    <p class="note">بيفتح الواتساب برسالة جاهزة، بس تضغطي إرسال.</p>
+  </section>
+  </div>
+
+  <section class="card">
+    <h2>معلومات الصالون</h2>
+    <div class="info">
+      <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span id="hours"></span>
+    </div>
+    <div class="info">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+      <span id="address"></span>
+    </div>
+  </section>
+
+  <footer>© <span id="year"></span> <span id="footName"></span></footer>
+</div>
+
+<script>
+  // ===== SETTINGS: change these values for your salon =====
+  const SETTINGS = {
+    salonName: "صالون لمسة",
+    tagline: "عناية هادئة وأنيقة",
+    whatsappNumber: "966500000000", // placeholder: country code + number, no + or spaces
+    workingHours: "كل يوم من 10 صباحاً إلى 9 مساءً",
+    address: "الرياض، المملكة العربية السعودية",
+    startHour: 10,  // first booking hour (24h)
+    endHour: 20,    // last booking hour (24h)
+    services: [
+      { name: "قص وتصفيف", price: "100 ر.س", icon: "M6 3l12 12M6 15L18 3M5 18a2 2 0 1 0 0 .01M19 18a2 2 0 1 0 0 .01" },
+      { name: "صبغة شعر", price: "250 ر.س", icon: "M12 3c3 4 6 6.5 6 10a6 6 0 0 1-12 0c0-3.5 3-6 6-10z" },
+      { name: "مانيكير وباديكير", price: "120 ر.س", icon: "M12 4v3M12 17v3M4 12h3M17 12h3M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2" },
+      { name: "عناية بالبشرة", price: "180 ر.س", icon: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" }
+    ]
+  };
+
+  // ===== Fill page text from SETTINGS =====
+  document.title = SETTINGS.salonName + " | حجز موعد";
+  document.getElementById("salonName").textContent = SETTINGS.salonName;
+  document.getElementById("footName").textContent = SETTINGS.salonName;
+  document.getElementById("tagline").textContent = SETTINGS.tagline;
+  document.getElementById("hours").textContent = SETTINGS.workingHours;
+  document.getElementById("address").textContent = SETTINGS.address;
+  document.getElementById("year").textContent = new Date().getFullYear();
+
+  // ===== Build service buttons (inline SVG icons, no emoji) =====
+  let selected = 0;
+  const list = document.getElementById("services");
+  SETTINGS.services.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "service" + (i === 0 ? " active" : "");
+    b.innerHTML = '<span class="name"><svg class="icon" viewBox="0 0 24 24"><path d="' + s.icon + '"/></svg><span>' + s.name + '</span></span><span class="price">' + s.price + '</span>';
+    b.addEventListener("click", () => {
+      selected = i;
+      list.querySelectorAll(".service").forEach((el, j) => el.classList.toggle("active", j === i));
+    });
+    list.appendChild(b);
+  });
+
+  // ===== Time slots =====
+  const timeSel = document.getElementById("time");
+  for (let h = SETTINGS.startHour; h <= SETTINGS.endHour; h++) {
+    const label = (h % 12 === 0 ? 12 : h % 12) + ":00 " + (h < 12 ? "صباحاً" : "مساءً");
+    const o = document.createElement("option");
+    o.value = label; o.textContent = label;
+    timeSel.appendChild(o);
+  }
+
+  // ===== Date: no past dates =====
+  const dateInput = document.getElementById("date");
+  const today = new Date().toISOString().split("T")[0];
+  dateInput.min = today;
+  dateInput.value = today;
+
+  // ===== Send booking to WhatsApp =====
+  document.getElementById("book").addEventListener("click", () => {
+    const name = document.getElementById("name").value.trim();
+    const err = document.getElementById("error");
+    if (!name) { err.textContent = "اكتبي اسمك من فضلك."; return; }
+    if (!dateInput.value) { err.textContent = "اختاري التاريخ."; return; }
+    err.textContent = "";
+    const s = SETTINGS.services[selected];
+    const msg = "السلام عليكم، أريد حجز موعد في " + SETTINGS.salonName + "\n" +
+      "الاسم: " + name + "\nالخدمة: " + s.name + " (" + s.price + ")\n" +
+      "التاريخ: " + dateInput.value + "\nالوقت: " + timeSel.value;
+    window.open("https://wa.me/" + SETTINGS.whatsappNumber + "?text=" + encodeURIComponent(msg), "_blank");
+  });
+</script>
+
+<script type="module">
+  // ===== Login with Google (Firebase Auth, free Spark plan) =====
+  // We use the "Sign in with Google" button (works on iPhone Safari),
+  // then give Google's ID token to Firebase.
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getAuth, GoogleAuthProvider, signInWithCredential, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+  // Paste your Web client ID here (Firebase console > Authentication > Sign-in method > Google > Web SDK configuration)
+  const GOOGLE_CLIENT_ID = "79367525110-d920le6cl9tll5m8i6qk324v9u58ksqh.apps.googleusercontent.com";
+
+  // Firebase keys (public web keys, safe to keep here)
+  const firebaseConfig = {
+    apiKey: "AIzaSyD4C0i2S1L483sbeBS0_2_EC9csgZcAmlw",
+    authDomain: "salon-bookings-98656.firebaseapp.com",
+    projectId: "salon-bookings-98656",
+    storageBucket: "salon-bookings-98656.firebasestorage.app",
+    messagingSenderId: "79367525110",
+    appId: "1:79367525110:web:4ab5efbe07543418d692d7"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const loginError = document.getElementById("loginError");
+
+  // Called by Google after the user picks an account
+  async function handleCredentialResponse(response) {
+    loginError.textContent = "";
+    try {
+      const credential = GoogleAuthProvider.credential(response.credential);
+      await signInWithCredential(auth, credential);
+    } catch (e) {
+      console.error(e); // real error code for debugging
+      loginError.textContent = "ما قدرنا ندخل (" + (e.code || "error") + "). جربي تاني.";
+    }
+  }
+
+  // Draw the Google button once Google's script is loaded
+  function startGoogleButton() {
+    if (!window.google || !google.accounts) { setTimeout(startGoogleButton, 200); return; }
+    if (GOOGLE_CLIENT_ID.startsWith("PASTE")) { loginError.textContent = "ناقص Client ID في الكود."; return; }
+    google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: handleCredentialResponse });
+    google.accounts.id.renderButton(document.getElementById("googleBtn"),
+      { theme: "outline", size: "large", shape: "pill", text: "signin_with", locale: "ar" });
+  }
+  startGoogleButton();
+
+  // Sign out button
+  document.getElementById("logoutBtn").addEventListener("click", async () => {
+    if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
+    await signOut(auth);
+  });
+
+  // Show or hide the page parts depending on login state
+  onAuthStateChanged(auth, (user) => {
+    window.currentUser = user; // other code can read the signed-in user from here
+    document.getElementById("loginCard").hidden = !!user;
+    document.getElementById("userCard").hidden = !user;
+    document.getElementById("bookingArea").hidden = !user;
+    if (user) {
+      document.getElementById("userName").textContent = "أهلاً " + (user.displayName || user.email);
+      const nameInput = document.getElementById("name");
+      if (!nameInput.value && user.displayName) nameInput.value = user.displayName; // prefill name
+    }
+  });
+</script>
+</body>
+</html>
+
